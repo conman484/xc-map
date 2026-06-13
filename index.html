@@ -1,0 +1,268 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="theme-color" content="#1b5e20" />
+<title>XC Map — Cross Country Courses & Tracks</title>
+<meta name="description" content="The map-first directory of cross country courses & tracks. Find venues, ratings, surface intel, and routes." />
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<style>
+  :root{
+    --green:#2e7d32; --green-d:#1b5e20; --ink:#13241a; --muted:#5d6b62;
+    --bg:#f4f7f4; --card:#ffffff; --line:#e2e8e3; --track:#c2622d; --gold:#e0a52e;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:var(--ink);background:var(--bg)}
+  a{color:var(--green)}
+  header{
+    position:relative;z-index:1000;display:flex;align-items:center;gap:14px;flex-wrap:wrap;
+    padding:10px 16px;background:linear-gradient(135deg,var(--green),var(--green-d));color:#fff;
+    box-shadow:0 2px 10px rgba(0,0,0,.18)
+  }
+  .brand{display:flex;align-items:center;gap:9px;font-weight:800;font-size:19px;letter-spacing:.2px}
+  .brand svg{filter:drop-shadow(0 1px 2px rgba(0,0,0,.3))}
+  .tag{font-size:11px;opacity:.85;font-weight:500;margin-left:-2px}
+  .spacer{flex:1}
+  .filters{display:flex;gap:6px}
+  .chip{border:0;cursor:pointer;font-weight:700;font-size:12.5px;padding:7px 13px;border-radius:999px;
+        background:rgba(255,255,255,.16);color:#fff;transition:.15s}
+  .chip.active{background:#fff;color:var(--green-d)}
+  .search{display:flex;align-items:center;background:rgba(255,255,255,.16);border-radius:999px;padding:0 12px}
+  .search input{background:transparent;border:0;outline:0;color:#fff;font-size:14px;padding:8px 6px;width:170px}
+  .search input::placeholder{color:rgba(255,255,255,.7)}
+  #app{display:flex;height:calc(100% - 58px)}
+  #list{width:340px;min-width:340px;overflow-y:auto;background:var(--bg);border-right:1px solid var(--line)}
+  #count{padding:12px 16px 6px;font-size:12px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.6px}
+  .row{display:flex;gap:12px;align-items:center;padding:12px 16px;cursor:pointer;border-bottom:1px solid var(--line);transition:background .12s}
+  .row:hover{background:#eaf1ea}
+  .row.sel{background:#e3efe4;box-shadow:inset 3px 0 0 var(--green)}
+  .dot{width:38px;height:38px;border-radius:11px;flex:none;display:grid;place-items:center;color:#fff;font-size:17px;
+       background:linear-gradient(135deg,var(--green),var(--green-d))}
+  .dot.track{background:linear-gradient(135deg,#d4763b,var(--track))}
+  .row .n{font-weight:700;font-size:14.5px;line-height:1.2}
+  .row .s{font-size:12px;color:var(--muted);margin-top:2px}
+  .stars{color:var(--gold);font-size:12px;letter-spacing:1px}
+  .rt{font-size:11px;color:var(--muted);font-weight:600}
+  #map{flex:1;height:100%}
+  .leaflet-popup-content{margin:10px 12px;font-size:13px}
+  .pin{width:26px;height:26px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);
+       border:2.5px solid #fff;box-shadow:0 2px 5px rgba(0,0,0,.4);
+       background:linear-gradient(135deg,var(--green),var(--green-d))}
+  .pin.track{background:linear-gradient(135deg,#d4763b,var(--track))}
+  /* Detail panel */
+  #detail{position:fixed;top:58px;right:0;width:380px;max-width:92vw;height:calc(100% - 58px);
+          background:var(--card);box-shadow:-6px 0 24px rgba(0,0,0,.18);z-index:1200;
+          transform:translateX(105%);transition:transform .28s cubic-bezier(.2,.8,.2,1);overflow-y:auto}
+  #detail.open{transform:translateX(0)}
+  .dhead{padding:18px 18px 14px;background:linear-gradient(135deg,var(--green),var(--green-d));color:#fff;position:relative}
+  .dhead.track{background:linear-gradient(135deg,#d4763b,var(--track))}
+  .dhead h2{margin:0 0 4px;font-size:21px}
+  .dhead .loc{font-size:13px;opacity:.9}
+  .close{position:absolute;top:14px;right:14px;width:32px;height:32px;border-radius:50%;border:0;cursor:pointer;
+         background:rgba(255,255,255,.2);color:#fff;font-size:17px}
+  .dbody{padding:16px 18px 40px}
+  .badge-row{display:flex;flex-wrap:wrap;gap:7px;margin:6px 0 16px}
+  .badge{font-size:12px;font-weight:600;padding:5px 10px;border-radius:999px;background:#eef3ee;color:var(--ink)}
+  .stat{display:flex;gap:18px;margin:4px 0 18px}
+  .stat .v{font-size:20px;font-weight:800;color:var(--green-d)}
+  .stat .l{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px}
+  .sect{font-size:12px;font-weight:800;color:var(--muted);text-transform:uppercase;letter-spacing:.7px;margin:18px 0 8px}
+  .rev{border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px}
+  .rev .top{display:flex;justify-content:space-between;align-items:center;margin-bottom:5px}
+  .rev .who{font-weight:700;font-size:13px}
+  .rev .txt{font-size:13.5px;line-height:1.45;color:#2a3a30}
+  .empty{color:var(--muted);font-size:13px;padding:8px 0}
+  .note{font-size:12px;color:var(--muted);margin-top:10px;line-height:1.5}
+  @media(max-width:720px){
+    #list{display:none}
+    .search input{width:120px}
+    .tag{display:none}
+    #detail{width:100%;top:auto;bottom:0;height:78%;transform:translateY(105%);border-radius:18px 18px 0 0}
+    #detail.open{transform:translateY(0)}
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="#fff"><path d="M12 2C8.1 2 5 5.1 5 9c0 5.2 7 13 7 13s7-7.8 7-13c0-3.9-3.1-7-7-7zm0 9.5A2.5 2.5 0 1112 6.5a2.5 2.5 0 010 5z"/></svg>
+    XC&nbsp;Map
+  </div>
+  <span class="tag">Cross country courses &amp; tracks</span>
+  <div class="spacer"></div>
+  <div class="filters">
+    <button class="chip active" data-f="all">All</button>
+    <button class="chip" data-f="xcCourse">XC</button>
+    <button class="chip" data-f="track">Tracks</button>
+  </div>
+  <div class="search"><input id="q" type="search" placeholder="Search courses, cities…" /></div>
+</header>
+
+<div id="app">
+  <aside id="list"><div id="count">Loading…</div><div id="rows"></div></aside>
+  <main id="map"></main>
+</div>
+
+<div id="detail"><div id="detailInner"></div></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+import { getFirestore, collection, getDocs, query, orderBy, limit as qlimit }
+  from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyA1tDXUo6AJyn7MrFEdbt9poOmPh-lF8h4",
+  authDomain: "coursepin-10846.firebaseapp.com",
+  projectId: "coursepin-10846",
+  storageBucket: "coursepin-10846.firebasestorage.app",
+  messagingSenderId: "206393119586",
+  appId: "1:206393119586:web:ae74c192a124ca82b1523b"
+};
+const db = getFirestore(initializeApp(firebaseConfig));
+
+// ── Map ──
+const map = L.map("map", { zoomControl: true }).setView([37.6, -78.6], 7);
+L.tileLayer("https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png", {
+  attribution: '&copy; OpenStreetMap &copy; CARTO', maxZoom: 19
+}).addTo(map);
+
+const SURFACE = {grass:"🌱",dirt:"🟤",gravel:"🪨",pavement:"🛣️",hills:"⛰️",flat:"➖",muddy:"💧",
+  rubber:"🏃",mondo:"⚡️",cinder:"🌫️",indoor:"🏠",outdoor:"☀️",banked:"📐"};
+
+let COURSES = [], filter = "all", search = "", selectedId = null;
+const markers = {};            // id -> L.marker
+let routeLayer = null;
+
+function decodePolyline(str){
+  let i=0,lat=0,lng=0,out=[];
+  while(i<str.length){
+    let b,sh=0,r=0;
+    do{b=str.charCodeAt(i++)-63;r|=(b&0x1f)<<sh;sh+=5}while(b>=0x20);
+    lat+=(r&1)?~(r>>1):(r>>1); sh=0;r=0;
+    do{b=str.charCodeAt(i++)-63;r|=(b&0x1f)<<sh;sh+=5}while(b>=0x20);
+    lng+=(r&1)?~(r>>1):(r>>1);
+    out.push([lat/1e5,lng/1e5]);
+  }
+  return out;
+}
+const stars = n => "★".repeat(Math.round(n)) + "☆".repeat(5-Math.round(n));
+function distLabel(m){ if(!m) return ""; const km=m/1000, mi=m/1609.34;
+  const k = Math.abs(km-Math.round(km))<0.12 ? Math.round(km)+"K" : km.toFixed(1)+"K";
+  return `${k} · ${mi.toFixed(1)} mi`; }
+function pinIcon(type){
+  return L.divIcon({className:"", html:`<div class="pin ${type==='track'?'track':''}"></div>`,
+    iconSize:[26,26], iconAnchor:[13,24], popupAnchor:[0,-22]});
+}
+
+async function load(){
+  const snap = await getDocs(collection(db,"courses"));
+  COURSES = snap.docs.map(d => ({ id:d.id, ...d.data() }))
+    .filter(c => c.location)
+    .sort((a,b)=> (b.reviewCount||0)-(a.reviewCount||0));
+  COURSES.forEach(c=>{
+    const lat=c.location.latitude, lng=c.location.longitude;
+    const m=L.marker([lat,lng],{icon:pinIcon(c.venueType)}).addTo(map);
+    m.on("click",()=>select(c.id));
+    markers[c.id]=m;
+  });
+  render();
+}
+
+function matches(c){
+  if(filter!=="all" && c.venueType!==filter) return false;
+  if(search){ const s=search.toLowerCase();
+    if(!((c.name||"").toLowerCase().includes(s) || (c.city||"").toLowerCase().includes(s) || (c.state||"").toLowerCase().includes(s))) return false; }
+  return true;
+}
+
+function render(){
+  const list = COURSES.filter(matches);
+  document.getElementById("count").textContent = `${list.length} venue${list.length===1?"":"s"}`;
+  const rows = list.map(c=>`
+    <div class="row ${c.id===selectedId?'sel':''}" data-id="${c.id}">
+      <div class="dot ${c.venueType==='track'?'track':''}">${c.venueType==='track'?'◯':'🏃'}</div>
+      <div style="flex:1;min-width:0">
+        <div class="n">${esc(c.name)}</div>
+        <div class="s">${esc(c.cityState||[c.city,c.state].filter(Boolean).join(', '))}${c.distanceMeters?' · '+distLabel(c.distanceMeters):''}</div>
+      </div>
+      <div style="text-align:right">
+        <div class="stars">${c.reviewCount?stars(c.avgRating):''}</div>
+        <div class="rt">${c.reviewCount?c.avgRating.toFixed(1):'New'}</div>
+      </div>
+    </div>`).join("");
+  document.getElementById("rows").innerHTML = rows || `<div class="empty" style="padding:16px">No venues match.</div>`;
+  document.querySelectorAll(".row").forEach(r=> r.onclick=()=>select(r.dataset.id));
+  // dim non-matching markers
+  COURSES.forEach(c=>{ const m=markers[c.id]; if(!m)return; m.setOpacity(matches(c)?1:0.25); });
+}
+
+async function select(id){
+  selectedId=id; render();
+  const c = COURSES.find(x=>x.id===id); if(!c) return;
+  const lat=c.location.latitude, lng=c.location.longitude;
+  map.flyTo([lat,lng], 14, {duration:.6});
+  if(routeLayer){ map.removeLayer(routeLayer); routeLayer=null; }
+  if(c.routePolyline){
+    const pts=decodePolyline(c.routePolyline);
+    if(pts.length>1){ routeLayer=L.polyline(pts,{color:c.venueType==='track'?'#c2622d':'#2e7d32',weight:4,opacity:.9}).addTo(map); }
+  }
+  openDetail(c);
+}
+
+function openDetail(c){
+  const isTrack=c.venueType==='track';
+  const tags=(isTrack?c.trackSurfaceTags:c.surfaceTags)||[];
+  const el=document.getElementById("detailInner");
+  el.innerHTML=`
+    <div class="dhead ${isTrack?'track':''}">
+      <button class="close" onclick="document.getElementById('detail').classList.remove('open')">✕</button>
+      <h2>${esc(c.name)}</h2>
+      <div class="loc">${esc([c.city,c.state].filter(Boolean).join(', '))} · ${isTrack?'Track':'XC Course'}</div>
+    </div>
+    <div class="dbody">
+      <div class="stat">
+        <div><div class="v">${c.reviewCount?c.avgRating.toFixed(1):'—'}</div><div class="l">Rating</div></div>
+        <div><div class="v">${c.reviewCount||0}</div><div class="l">Reviews</div></div>
+        ${c.distanceMeters?`<div><div class="v">${distLabel(c.distanceMeters)}</div><div class="l">Distance</div></div>`:''}
+        ${c.elevationGainMeters?`<div><div class="v">${Math.round(c.elevationGainMeters*3.281)}'</div><div class="l">Elev gain</div></div>`:''}
+        ${c.laneCount?`<div><div class="v">${c.laneCount}</div><div class="l">Lanes</div></div>`:''}
+      </div>
+      ${tags.length?`<div class="badge-row">${tags.map(t=>`<span class="badge">${SURFACE[t]||''} ${cap(t)}</span>`).join('')}</div>`:''}
+      <div class="sect">Reviews</div>
+      <div id="revs"><div class="empty">Loading reviews…</div></div>
+      <div class="note">Want to add a review, photo, or a new venue? Get <b>XC Map</b> on iPhone — this site is a read-only map of the community's courses.</div>
+    </div>`;
+  document.getElementById("detail").classList.add("open");
+  loadReviews(c.id);
+}
+
+async function loadReviews(id){
+  const box=document.getElementById("revs");
+  try{
+    const snap=await getDocs(query(collection(db,"courses",id,"reviews"), orderBy("createdAt","desc"), qlimit(30)));
+    if(snap.empty){ box.innerHTML=`<div class="empty">No reviews yet — be the first in the app.</div>`; return; }
+    box.innerHTML=snap.docs.map(d=>{const r=d.data();return `
+      <div class="rev">
+        <div class="top"><span class="who">${esc(r.authorDisplayName||r.authorUsername||'Runner')}</span>
+        <span class="stars">${stars(r.stars||0)}</span></div>
+        <div class="txt">${esc(r.text||'')}</div>
+      </div>`}).join("");
+  }catch(e){ box.innerHTML=`<div class="empty">Couldn't load reviews.</div>`; }
+}
+
+function esc(s){ return (s||"").replace(/[&<>"]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[m])); }
+function cap(s){ return (s||"").charAt(0).toUpperCase()+(s||"").slice(1); }
+
+// controls
+document.querySelectorAll(".chip").forEach(b=> b.onclick=()=>{
+  document.querySelectorAll(".chip").forEach(x=>x.classList.remove("active"));
+  b.classList.add("active"); filter=b.dataset.f; render();
+});
+document.getElementById("q").addEventListener("input", e=>{ search=e.target.value; render(); });
+
+load().catch(e=>{ document.getElementById("count").textContent="Failed to load."; console.error(e); });
+</script>
+</body>
+</html>
